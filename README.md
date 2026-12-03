@@ -116,6 +116,15 @@ A few things to know:
 - Gated base models (Llama, Gemma) need a Hugging Face token in `HF_TOKEN`.
 - It exits with 1 when the template isn't up to date, so you can drop it into a script. Exit 2 means the check itself failed (bad repo id, missing file, unreachable server).
 
+## Privacy
+
+The checker has no telemetry and no account. It only talks to:
+
+- the Hugging Face Hub, to read the model and template history you ask about (with your `HF_TOKEN` if you set one)
+- a llama-server, only at the URL you give `--server`
+
+It reads the header of local `.gguf` files, keeps downloaded templates in `~/.cache/gguf-template-check` (delete it any time), and writes a file only where you ask it to save a template.
+
 ## What I found
 
 Share of the last 30 days' downloads (23 Nov 2026, clean repacks only) whose template doesn't build the official prompt, either because the prompt is different or because the template fails:
