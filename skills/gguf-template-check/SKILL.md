@@ -23,11 +23,9 @@ If the MCP server `gguf-template-check` is connected, call its tools. They run t
 - `find_local_gguf_models` to list local files first
 - `get_official_template` and `show_prompt_diff` for details
 
-Without the server, run the CLI and read the JSON:
+Without the server, use the `gguf-template-check` command-line tool. Its README has the install steps: https://github.com/vanshaj1999/gguf-template-check. Run it on the model with `--json` and read the result.
 
-    uvx gguf-template-check <model> --json
-
-`<model>` is a repo id like `Qwen/Qwen3-8B-GGUF` or a local .gguf path. Pass `--base Qwen/Qwen3-8B` when the base model cannot be found automatically. Gated base models (Llama, Gemma) need `HF_TOKEN` set. The CLI exits 0 when up to date, 1 when not, 2 on a usage failure.
+The model is a repo id like `Qwen/Qwen3-8B-GGUF` or a local .gguf path. Pass `--base Qwen/Qwen3-8B` when the base model cannot be found automatically. Gated base models (Llama, Gemma) need a Hugging Face access token, and the README says how to give it one. The tool exits 0 when up to date, 1 when not, 2 when the check itself fails.
 
 ## Read the result
 
@@ -53,9 +51,7 @@ For `check_llama_server`, `engine_conversations` holds the llama.cpp side. Two r
 
 ## Fixes
 
-First save the current official template:
-
-    uvx gguf-template-check <model> --save chat_template.jinja
+First save the current official template: call `get_official_template` with a `save_path`, or run the tool on the model with `--save chat_template.jinja`.
 
 llama.cpp (verified with llama-server b12359): restart with the official template file:
 

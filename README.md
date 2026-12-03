@@ -1,6 +1,6 @@
 # gguf-template-check
 
-[![Tests](https://github.com/vanshaj1999/gguf-template-check/actions/workflows/tests.yml/badge.svg)](https://github.com/vanshaj1999/gguf-template-check/actions/workflows/tests.yml)
+[![Tests](https://github.com/vanshaj1999/gguf-template-check/actions/workflows/tests.yml/badge.svg)](https://github.com/vanshaj1999/gguf-template-check/actions/workflows/tests.yml) [![gguf-template-check MCP server](https://glama.ai/mcp/servers/vanshaj1999/gguf-template-check/badges/score.svg)](https://glama.ai/mcp/servers/vanshaj1999/gguf-template-check)
 
 Is the GGUF model you downloaded still using its official chat template? This checks it in one command.
 
