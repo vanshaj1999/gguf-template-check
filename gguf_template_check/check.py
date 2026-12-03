@@ -7,9 +7,10 @@ import urllib.parse
 from pathlib import Path
 
 from . import local
+from .diagnose import diagnose
 from .gguf import local_template, read_metadata
 from .hub import fetch_json
-from .render import SCENARIOS, render_all, squash
+from .render import CHECK_SCENARIOS, TOOL_CHATS, render_all, squash
 from .templates import classify, official_versions
 
 LABELS = {
@@ -25,8 +26,12 @@ LABELS = {
     "null_content_call": "tool call with null content",
     "string_args_call": "tool call, arguments as a string",
     "parallel_calls": "two tool calls at once",
+    "nested_tool_params": "nested tool parameters",
+    "multi_turn_tools": "tool call in an earlier turn",
+    "empty_tool_result": "empty tool result",
+    "unicode_text": "non-English text",
+    "call_without_content_key": "tool call with no content key",
 }
-TOOL_CHATS = {"tools", "system_tools", "tool_result", "null_content_call", "string_args_call", "parallel_calls"}
 OFFICIAL_CACHE_S = 3600.0
 # check_template.py swaps this so fix commands match how the user ran the tool
 PROG = "gguf-template-check"
@@ -48,8 +53,10 @@ def compare(mine: str, ref: str, chat: str = "") -> str:
         return "FAILS: " + mine.split(":", 1)[-1].strip()[:60]
     if is_error(ref):
         return "works (official one fails)"
-    if chat in TOOL_CHATS and "get_weather" in ref and "get_weather" not in mine:
-        return "TOOLS DROPPED"
+    if chat in TOOL_CHATS:
+        names = [t["function"]["name"] for t in CHECK_SCENARIOS.get(chat, {}).get("tools", [])]
+        if any(n in ref and n not in mine for n in names):
+            return "TOOLS DROPPED"
     if squash(mine) == squash(ref):
         return "whitespace only"
     return "different prompt"
@@ -85,7 +92,7 @@ def _versions_with_renders(base: str) -> tuple[list[dict], str, str]:
         raise CheckError(f"Could not read a chat template from {base} (gated repos need HF_TOKEN).")
     for v in versions:
         if "renders" not in v:
-            v["renders"] = render_all(v["template"], base_bos, base_eos)
+            v["renders"] = render_all(v["template"], base_bos, base_eos, CHECK_SCENARIOS)
     return versions, base_bos, base_eos
 
 
@@ -136,9 +143,9 @@ def _build_result(model: str, base: str, template: str, bos: str, eos: str,
                   base_from: str = "Hub listing") -> dict:
     versions, base_bos, base_eos = _versions_with_renders(base)
     current = versions[-1]
-    mine = render_all(template, bos or base_bos, eos or base_eos)
+    mine = render_all(template, bos or base_bos, eos or base_eos, CHECK_SCENARIOS)
     cls, _, _ = classify(mine, current["renders"], versions[:-1])
-    rows = {s: compare(mine[s], current["renders"][s], s) for s in SCENARIOS}
+    rows = {s: compare(mine[s], current["renders"][s], s) for s in CHECK_SCENARIOS}
     if cls == "same":
         verdict, matches = "up_to_date", None
         summary = "It builds the same prompt as the current official template."
@@ -176,8 +183,8 @@ def _build_result(model: str, base: str, template: str, bos: str, eos: str,
     return {"model": model, "base_model": base, "base_from": base_from, "verdict": verdict,
             "matches_official_from": matches, "current_official_from": current["date"],
             "official_versions": len(versions),
-            "conversations": [{"name": s, "label": LABELS[s], "status": rows[s]} for s in SCENARIOS],
-            "problems": problems, "fix": fix, "summary": summary}
+            "conversations": [{"name": s, "label": LABELS[s], "status": rows[s]} for s in CHECK_SCENARIOS],
+            "problems": problems, "causes": diagnose(rows), "fix": fix, "summary": summary}
 
 
 def check_model(model: str, base: str | None = None) -> dict:
@@ -206,12 +213,12 @@ def official_template(base: str, save_path: str | None = None, overwrite: bool =
 
 def prompt_diff(model: str, conversation: str, base: str | None = None) -> dict:
     """A unified diff of one rendered conversation: the file against the current official."""
-    if conversation not in SCENARIOS:
-        raise CheckError(f"Unknown conversation '{conversation}'. Valid names: {', '.join(SCENARIOS)}")
+    if conversation not in CHECK_SCENARIOS:
+        raise CheckError(f"Unknown conversation '{conversation}'. Valid names: {', '.join(CHECK_SCENARIOS)}")
     template, bos, eos, base, _ = _load(model, base)
     versions, base_bos, base_eos = _versions_with_renders(base)
     current = versions[-1]
-    mine = render_all(template, bos or base_bos, eos or base_eos)
+    mine = render_all(template, bos or base_bos, eos or base_eos, CHECK_SCENARIOS)
     ref = current["renders"]
     status = compare(mine[conversation], ref[conversation], conversation)
     diff = "".join(difflib.unified_diff(

@@ -36,7 +36,7 @@ def test_json_output_has_every_key(hub, capsys):
     assert res["matches_official_from"] == "2026-01-01"
     assert res["current_official_from"] == "2026-01-02"
     assert res["official_versions"] == 2
-    assert len(res["conversations"]) == 12
+    assert len(res["conversations"]) == 17
     assert res["conversations"][0]["name"] == "plain"
     assert res["conversations"][0]["label"] == "plain question"
     assert res["fix"][0] == "gguf-template-check Test/Model-GGUF --save chat_template.jinja"
@@ -91,6 +91,103 @@ def test_list_local_json(tmp_path, capsys):
     assert code == 0
     assert res["searched"] == [str(tmp_path)]
     assert len(res["models"]) == 1
+
+
+def _scan_tree(tmp_path, monkeypatch):
+    from conftest import write_gguf
+
+    from gguf_template_check import local
+
+    monkeypatch.setattr(check_mod, "_official", fake_official)
+    root = tmp_path / "models" / "pub" / "Repo-GGUF"
+    root.mkdir(parents=True)
+    write_gguf(root / "old.gguf", template=OLD)
+    write_gguf(root / "new.gguf", template=CURRENT)
+    write_gguf(tmp_path / "mystery.gguf")
+    calls = []
+    monkeypatch.setattr(local, "_hub_bases", lambda repo: calls.append(repo) or (
+        ["Test/Base-Model"] if repo.endswith("-GGUF") else []))
+    return calls
+
+
+def test_check_local_table_and_exit_code(tmp_path, monkeypatch, capsys):
+    calls = _scan_tree(tmp_path, monkeypatch)
+    code = cli.main(["--check-local", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert out.startswith("Searched:\n")
+    assert "out of date      2026-01-01" in out
+    assert "mystery.gguf" in out and "--base" in out
+    assert out.endswith("1 of 2 models are out of date or edited.\n")
+    assert calls.count("pub/Repo-GGUF") == 1
+
+
+def test_check_local_json(tmp_path, monkeypatch, capsys):
+    _scan_tree(tmp_path, monkeypatch)
+    code = cli.main(["--check-local", str(tmp_path), "--json"])
+    res = json.loads(capsys.readouterr().out)
+    assert code == 1
+    assert res["summary"] == "1 of 2 models are out of date or edited."
+    assert len(res["results"]) == 2 and len(res["errors"]) == 1
+    assert set(res["results"][0]) == {"path", "base_model", "verdict", "matches_official_from", "causes"}
+
+
+def test_check_local_exits_zero_when_all_good(tmp_path, monkeypatch, capsys):
+    from conftest import write_gguf
+
+    from gguf_template_check import local
+
+    root = tmp_path / "models" / "pub" / "Repo-GGUF"
+    root.mkdir(parents=True)
+    write_gguf(root / "new.gguf", template=CURRENT)
+    monkeypatch.setattr(check_mod, "_official", fake_official)
+    monkeypatch.setattr(local, "_hub_bases", lambda repo: ["Test/Base-Model"])
+    code = cli.main(["--check-local", str(tmp_path)])
+    assert code == 0
+    assert capsys.readouterr().out.endswith("All 1 model is up to date.\n")
+
+
+def test_fix_writes_a_fixed_copy_next_to_the_source(tmp_path, monkeypatch, capsys):
+    from conftest import write_gguf
+
+    from gguf_template_check.gguf import local_template
+
+    src = write_gguf(tmp_path / "model.gguf", template=OLD,
+                     base="https://huggingface.co/Test/Base-Model")
+    monkeypatch.setattr(check_mod, "_official", fake_official)
+    code = cli.main([str(src), "--fix"])
+    out = capsys.readouterr().out
+    fixed = tmp_path / "model-fixed.gguf"
+    assert code == 0
+    assert fixed.is_file()
+    assert local_template(fixed) == CURRENT
+    assert f"Copy      {fixed}" in out
+    assert "Result    the copy is up to date" in out
+
+
+def test_fix_json_with_an_explicit_output(tmp_path, monkeypatch, capsys):
+    from conftest import write_gguf
+
+    src = write_gguf(tmp_path / "model.gguf", template=OLD,
+                     base="https://huggingface.co/Test/Base-Model")
+    monkeypatch.setattr(check_mod, "_official", fake_official)
+    out = tmp_path / "elsewhere" / "fixed.gguf"
+    out.parent.mkdir()
+    code = cli.main([str(src), "--fix", "--output", str(out), "--json"])
+    res = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert res["output"] == str(out)
+    assert res["verdict_after"] == "up_to_date"
+    assert set(res) == {"source", "output", "base_model", "verdict_before", "official_from", "verdict_after",
+                        "notes"}
+
+
+def test_fix_rejects_a_repo_id(capsys):
+    code = cli.main(["Test/Model-GGUF", "--fix"])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "local .gguf" in captured.err
+    assert captured.out == ""
 
 
 def test_missing_model_argument_is_a_usage_error(capsys):

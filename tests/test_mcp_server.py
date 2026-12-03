@@ -10,7 +10,8 @@ from conftest import write_gguf
 
 ROOT = Path(__file__).resolve().parent.parent
 EXPECTED_TOOLS = {"check_gguf_template", "get_official_template", "show_prompt_diff",
-                  "find_local_gguf_models", "check_llama_server"}
+                  "find_local_gguf_models", "check_local_gguf_models", "check_llama_server",
+                  "fix_gguf_file"}
 
 
 def _session(tmp_path):

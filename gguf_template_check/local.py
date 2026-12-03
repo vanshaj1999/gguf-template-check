@@ -109,19 +109,38 @@ def _hub_bases(repo: str) -> list[str]:
     return [m["id"] for m in (info.get("baseModels") or {}).get("models", [])]
 
 
-def detect_base(path, metadata, online: bool = True) -> tuple[str | None, str | None]:
+def detect_base(path, metadata, online: bool = True,
+                hub_cache: dict | None = None) -> tuple[str | None, str | None]:
     """(hub_repo, base_model) for one local file. First match wins.
 
     With online=False it never calls the Hub, so find_local_models stays fast.
+    hub_cache memoizes the Hub answer per repo, so a bulk scan asks it once per repo.
     """
     path = Path(path)
     hub_repo = _repo_from_path(path)
+
+    def bases_of(repo: str) -> list[str]:
+        cached = hub_cache.get(repo) if hub_cache is not None else None
+        if cached is None:
+            cached = _hub_bases(repo)
+            if hub_cache is not None:
+                hub_cache[repo] = cached
+        return cached
+
     # Match the repo check; general.base_model can name a parent "-Base" repo instead
     if online and hub_repo:
-        bases = _hub_bases(hub_repo)
+        bases = bases_of(hub_repo)
         if bases:
             return hub_repo, bases[0]
-    return hub_repo, _base_from_manifest(path) or _base_from_metadata(metadata)
+    base = _base_from_manifest(path) or _base_from_metadata(metadata)
+    if online and not hub_repo and not base:
+        # Only folders named like a GGUF repo are sent, so local user and folder names stay private
+        guess = _repo_id(f"{path.parent.parent.name}/{path.parent.name}")
+        if guess and "gguf" in path.parent.name.lower():
+            bases = bases_of(guess)
+            if bases:
+                return guess, bases[0]
+    return hub_repo, base
 
 
 def find_local_models(directory=None, max_files: int = 200) -> dict:
@@ -164,3 +183,40 @@ def find_local_models(directory=None, max_files: int = 200) -> dict:
                                "hub_repo": hub_repo, "base_model": base,
                                "has_template": template is not None})
     return {"searched": searched, "models": models, "skipped": skipped}
+
+
+def check_local_models(directory=None, max_files: int = 200) -> dict:
+    """Check every local GGUF against its base's official template. One bad file stops nothing."""
+    from .check import CheckError, check_model  # imported here to avoid a circular import
+
+    found = find_local_models(directory, max_files)
+    results, errors = [], []
+    hub_cache: dict[str, list[str]] = {}
+    for m in found["models"]:
+        path = Path(m["path"])
+        try:
+            metadata = read_metadata(path)
+            _, base = detect_base(path, metadata, online=True, hub_cache=hub_cache)
+            if not base:
+                raise CheckError(f"No base model found for {path}. Check it alone with --base, "
+                                 "e.g. --base Qwen/Qwen3-8B.")
+            res = check_model(str(path), base)
+        except (CheckError, OSError, ValueError, RuntimeError) as e:
+            errors.append({"path": str(path), "error": str(e)})
+            continue
+        results.append({"path": str(path), "base_model": res["base_model"],
+                        "verdict": res["verdict"],
+                        "matches_official_from": res["matches_official_from"],
+                        "causes": res["causes"]})
+    bad = [r for r in results if r["verdict"] in ("out_of_date", "edited")]
+    if bad:
+        summary = f"{len(bad)} of {len(results)} models are out of date or edited."
+    elif results:
+        noun, verb = ("model", "is") if len(results) == 1 else ("models", "are")
+        summary = f"All {len(results)} {noun} {verb} up to date."
+    elif errors:
+        summary = f"No model could be checked: {len(errors)} file(s) gave an error."
+    else:
+        summary = "No GGUF models found."
+    return {"searched": found["searched"], "results": results, "errors": errors,
+            "skipped": found["skipped"], "summary": summary}

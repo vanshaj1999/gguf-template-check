@@ -1,4 +1,4 @@
-"""MCP server: five stdio tools around the gguf_template_check package."""
+"""MCP server: seven stdio tools around the gguf_template_check package."""
 
 import asyncio
 from typing import Any
@@ -9,7 +9,8 @@ from mcp.types import ToolAnnotations
 
 from . import __version__
 from .check import CheckError, check_model, official_template, prompt_diff
-from .local import find_local_models
+from .fix import fix_model
+from .local import check_local_models, find_local_models
 from .server_check import check_server
 
 server = MCPServer(
@@ -32,6 +33,8 @@ server = MCPServer(
 _READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=True)
 _WRITES_FILE = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True,
                                open_world_hint=True)
+# A fix writes a large new file and refuses to run again, so it is not idempotent
+_WRITES_COPY = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=True)
 
 
 def _guard(fn):
@@ -73,7 +76,8 @@ def show_prompt_diff(model: str, conversation: str, base_model: str | None = Non
 
     conversation must be one of: plain, system, multi_turn, tools, system_tools, tool_result,
     thinking_off, history_thinking, reasoning_field, null_content_call, string_args_call,
-    parallel_calls.
+    parallel_calls, nested_tool_params, multi_turn_tools, empty_tool_result, unicode_text,
+    call_without_content_key.
     """
     return _guard(lambda: prompt_diff(model, conversation, base_model))
 
@@ -88,6 +92,18 @@ def find_local_gguf_models(directory: str | None = None) -> dict[str, Any]:
     return _guard(lambda: find_local_models(directory))
 
 
+@server.tool(name="check_local_gguf_models", annotations=_READ_ONLY)
+def check_local_gguf_models(directory: str | None = None) -> dict[str, Any]:
+    """Check every local .gguf file against its base model's current official template.
+
+    Without directory it scans the well-known LM Studio, llama.cpp and Hugging Face
+    cache directories. Each result holds the path, base model, verdict, the official
+    date it matches and plain-words causes. Files with no findable base model are
+    listed under errors; one bad file never stops the scan.
+    """
+    return _guard(lambda: check_local_models(directory))
+
+
 @server.tool(name="check_llama_server", annotations=_READ_ONLY)
 def check_llama_server(url: str = "http://127.0.0.1:8080", base_model: str | None = None) -> dict[str, Any]:
     """Check a running llama-server: its template and the prompts /apply-template builds.
@@ -96,6 +112,21 @@ def check_llama_server(url: str = "http://127.0.0.1:8080", base_model: str | Non
     arguments arrive as a string, and it handles the reasoning_content field itself.
     """
     return _guard(lambda: check_server(url, base_model))
+
+
+@server.tool(name="fix_gguf_file", annotations=_WRITES_COPY)
+def fix_gguf_file(path: str, output_path: str | None = None,
+                  base_model: str | None = None, force: bool = False) -> dict[str, Any]:
+    """Write a fixed copy of a local .gguf file, with the current official template inside it.
+
+    path must be a local .gguf file, not a repo id. output_path defaults to
+    <stem>-fixed.gguf next to the source. The copy keeps every tensor byte unchanged;
+    only the header changes. Split shards, an existing output and a full disk are
+    refused. A file that is already up to date is refused, and so is one whose template
+    works where the official one fails, unless force is true. The result reports the
+    copy, its base model, the official date and the verdict before and after the fix.
+    """
+    return _guard(lambda: fix_model(path, output_path, base_model, force))
 
 
 def main() -> None:

@@ -19,9 +19,11 @@ Every GGUF file carries a frozen copy of its model's chat template. Model author
 If the MCP server `gguf-template-check` is connected, call its tools. They run the same checks:
 
 - `check_gguf_template` for a Hugging Face repo id or a local .gguf path
+- `check_local_gguf_models` to check every local file at once (`--check-local` on the command line)
 - `check_llama_server` for a running llama-server
 - `find_local_gguf_models` to list local files first
 - `get_official_template` and `show_prompt_diff` for details
+- `fix_gguf_file` to write a fixed copy of a local file with the official template (`--fix`)
 
 Without the server, use the `gguf-template-check` command-line tool. Its README has the install steps: https://github.com/vanshaj1999/gguf-template-check. Run it on the model with `--json` and read the result.
 
@@ -45,7 +47,7 @@ The model is a repo id like `Qwen/Qwen3-8B-GGUF` or a local .gguf path. Pass `--
 - `FAILS: <error>`: Python apps (transformers, llama-cpp-python) raise that error on that chat.
 - `works (official one fails)`: only the official template is broken here. The file is the safer one.
 
-`problems` says the same in plain words. `fix` holds the commands. `summary` is one line.
+`problems` says the same in plain words. `causes` says why: one entry per failure group, with the conversations it covers, the cause and the effect. `fix` holds the commands. `summary` is one line.
 
 For `check_llama_server`, `engine_conversations` holds the llama.cpp side. Two rows there are expected and are not faults: llama.cpp rewrites tool calls whose arguments arrive as a string (OpenAI style) and handles the `reasoning_content` field itself. Both print as `different (llama.cpp rewrites this input, expected)`.
 

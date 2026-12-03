@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "gguf-template-check"
-version = "0.2.0"
+version = "0.3.0"
 description = "Check whether a GGUF file's chat template matches the official one from its base model."
 readme = "README.md"
 license = "MIT"
@@ -29,7 +29,11 @@ gguf-template-check = "gguf_template_check.cli:main"
 gguf-template-check-mcp = "gguf_template_check.server:main"
 
 [dependency-groups]
-dev = ["pytest", "pyyaml"]
+dev = [
+    "gguf>=0.19.0",
+    "pytest",
+    "pyyaml",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["gguf_template_check"]

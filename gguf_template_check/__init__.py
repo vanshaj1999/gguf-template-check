@@ -4,7 +4,8 @@ from .check import CheckError, check_model, official_template, prompt_diff
 from .local import detect_base, find_local_models
 from .server_check import check_server
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
+
 
 __all__ = [
     "CheckError",

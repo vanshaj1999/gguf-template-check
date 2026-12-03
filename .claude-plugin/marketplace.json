@@ -10,7 +10,7 @@
       "name": "gguf-template-check",
       "source": "./",
       "description": "Check a local GGUF model's chat template against the official one from its base model, with an MCP server and a skill.",
-      "version": "0.2.0"
+      "version": "0.3.0"
     }
   ]
 }

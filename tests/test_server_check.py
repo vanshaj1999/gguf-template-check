@@ -10,15 +10,15 @@ import pytest
 
 from gguf_template_check import check as check_mod
 from gguf_template_check.check import CheckError
-from gguf_template_check.render import SCENARIOS, render_all
+from gguf_template_check.render import CHECK_SCENARIOS, render_all
 from gguf_template_check.server_check import check_server, to_openai
 
 OFFICIAL = ("{% if tools %}{{ tools | tojson }}{% endif %}{% for m in messages %}{{ m.content }}"
             "{% if m.tool_calls %}{{ m.tool_calls[0].function.arguments | tojson }}{% endif %}{% endfor %}")
-RENDERS = render_all(OFFICIAL)
+RENDERS = render_all(OFFICIAL, scenarios=CHECK_SCENARIOS)
 # tool_result and string_args_call send the same body, so the first name wins, like llama.cpp
 BODY_TO_NAME = {}
-for _name, _sc in SCENARIOS.items():
+for _name, _sc in CHECK_SCENARIOS.items():
     BODY_TO_NAME.setdefault(json.dumps(to_openai(_sc), sort_keys=True), _name)
 
 

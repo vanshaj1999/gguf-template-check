@@ -9,7 +9,7 @@ from pathlib import Path
 from . import local
 from .check import LABELS, TOOL_CHATS, CheckError, _build_result, _versions_with_renders, compare, fix_command, is_error
 from .gguf import NeedMore, read_metadata
-from .render import SCENARIOS
+from .render import CHECK_SCENARIOS
 
 TIMEOUT_S = 10
 EXPECTED_ENGINE_DIFFS = {"string_args_call", "reasoning_field"}
@@ -72,7 +72,7 @@ def _engine_conversations(url: str, base: str) -> tuple[list[dict], list[str]]:
     versions, _, _ = _versions_with_renders(base)
     ref = versions[-1]["renders"]
     rows, problems = [], []
-    for name, sc in SCENARIOS.items():
+    for name, sc in CHECK_SCENARIOS.items():
         status, data = _apply(url, to_openai(sc))
         if status == 200 and isinstance(data.get("prompt"), str):
             state = compare(data["prompt"], ref[name], name)

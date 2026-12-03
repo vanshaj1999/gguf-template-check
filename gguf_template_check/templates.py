@@ -3,7 +3,7 @@
 import json
 
 from .hub import commits, raw_file
-from .render import SCENARIOS, squash
+from .render import squash
 
 
 def _token(v):
@@ -43,11 +43,12 @@ def _norm(r: dict) -> dict:
 def classify(up_renders: dict, current: dict, older: list[dict]) -> tuple[str, list[str], list[str]]:
     up_renders, current = _norm(up_renders), _norm(current)
     older = [{**v, "renders": _norm(v["renders"])} for v in older]
-    diff = [s for s in SCENARIOS if up_renders[s] != current[s]]
+    names = list(up_renders)
+    diff = [s for s in names if up_renders[s] != current[s]]
     if not diff:
         return "same", [], []
     for v in older:
-        if all(up_renders[s] == v["renders"][s] for s in SCENARIOS):
+        if all(up_renders[s] == v["renders"][s] for s in names):
             return f"stale:{v['date']}", diff, []
     ws_only = [s for s in diff if squash(up_renders[s]) == squash(current[s])]
     if len(ws_only) == len(diff):

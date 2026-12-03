@@ -38,11 +38,21 @@ def gguf_array(values, fmt="i") -> bytes:
     return struct.pack("<IQ", 5, len(values)) + struct.pack(f"<{len(values)}{fmt}", *values)
 
 
-def make_gguf(kvs) -> bytes:
-    body = b"GGUF" + struct.pack("<IQQ", 3, 0, len(kvs))
+def make_gguf(kvs, tensors=None, alignment=32) -> bytes:
+    """A GGUF v3 file: header, optional tensor infos, padding, then tensor data."""
+    tensors = list(tensors or [])
+    body = b"GGUF" + struct.pack("<IQQ", 3, len(tensors), len(kvs))
     for key, kind, value in kvs:
         body += gguf_string(key) + struct.pack("<I", kind) + value
-    return body
+    infos, data, offset = b"", b"", 0
+    for name, dims, ggml_type, raw in tensors:
+        pad = b"\0" * (-offset % alignment)
+        data, offset = data + pad, offset + len(pad)
+        infos += gguf_string(name) + struct.pack("<I", len(dims))
+        infos += struct.pack(f"<{len(dims)}Q", *dims) + struct.pack("<IQ", ggml_type, offset)
+        data, offset = data + raw, offset + len(raw)
+    header = body + infos
+    return header + b"\0" * (-len(header) % alignment) + data
 
 
 def write_gguf(path: Path, template: str | None = "{{ messages[0].content }}",

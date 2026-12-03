@@ -49,7 +49,9 @@ Test conversation                    This file vs current official
   ...
 ```
 
-It pulls every version of the template from the base model's history and renders each one, plus the one in your file, over 12 test conversations: plain chat, system prompts, tools, tool results, a tool call with `null` content (what OpenAI-style clients send back), parallel calls and a few reasoning cases. Then it tells you if your file is up to date, out of date (and since when), or edited by the uploader.
+It pulls every version of the template from the base model's history and renders each one, plus the one in your file, over 17 test conversations: plain chat, system prompts, tools, tool results, a tool call with `null` content (what OpenAI-style clients send back), parallel calls, nested tool parameters, a tool call in an earlier turn, an empty tool result, a tool call with no `content` key, non-English text and a few reasoning cases. Then it tells you if your file is up to date, out of date (and since when), or edited by the uploader.
+
+When a conversation fails or differs, a `Why` section names the cause in plain words: which chats break, why, and what that does to your app.
 
 If it's out of date, `--save chat_template.jinja` writes the current official template, and you can hand that to llama.cpp:
 
@@ -57,7 +59,15 @@ If it's out of date, `--save chat_template.jinja` writes the current official te
 llama-server -m model.gguf --jinja --chat-template-file chat_template.jinja
 ```
 
-`--json` prints the whole result as JSON, for scripts and agents. `--list-local` lists the GGUF files in your LM Studio, llama.cpp and Hugging Face cache folders, or in a folder you name (`--list-local ~/models`).
+`--fix` goes one step further and writes a fixed copy of the file itself: `model.gguf` becomes `model-fixed.gguf` next to it, or the path you give `--output`. The tensors are streamed across unchanged and only the header's template is swapped for the current official one. It refuses to touch a split file, an existing output or the source itself, checks the free disk space first, and checks the copy afterwards, so you can serve it straight away. It also leaves a file alone when it's already up to date, or when its template works where the official one fails (the uploader probably fixed something), unless you add `--force`.
+
+```bash
+uv run check_template.py ~/models/Qwen3-8B-Q4_K_M.gguf --fix
+```
+
+`--check-local` checks every GGUF in your LM Studio, llama.cpp and Hugging Face cache folders at once, or in a folder you name (`--check-local ~/models`). One line per file: up to date, out of date and since when, or edited, plus the files it couldn't resolve a base model for (it tells you to pass `--base`). It exits 1 when any file is out of date or edited, so it works in a script.
+
+`--json` prints the whole result as JSON, for scripts and agents. `--list-local` lists the GGUF files in the same folders without checking them.
 
 ### Use it from your AI agent
 
@@ -80,7 +90,7 @@ For any other MCP client, add this to its config:
 }
 ```
 
-It exposes five tools: `check_gguf_template`, `check_llama_server`, `find_local_gguf_models`, `get_official_template` and `show_prompt_diff`.
+It exposes seven tools: `check_gguf_template`, `check_llama_server`, `find_local_gguf_models`, `check_local_gguf_models`, `get_official_template`, `show_prompt_diff` and `fix_gguf_file`.
 
 Or grab just the skill (it tells the agent when to run the check and how to fix what it finds):
 
@@ -105,7 +115,7 @@ uv run check_template.py --server http://127.0.0.1:8080
 uv run check_template.py --server http://127.0.0.1:8080 --base Qwen/Qwen3-0.6B
 ```
 
-It reads the server's template from `/props`, checks that text the same way as above, then POSTs all 12 test conversations to `/apply-template` and compares the prompts the server really builds.
+It reads the server's template from `/props`, checks that text the same way as above, then POSTs all 17 test conversations to `/apply-template` and compares the prompts the server really builds.
 
 Two rows usually come back different on purpose: llama.cpp rewrites tool calls whose arguments arrive as a string (what OpenAI-style clients send) and handles the `reasoning_content` field itself. Those print as `different (llama.cpp rewrites this input, expected)` and are not a problem. When every row matches, the server needs no fix, even if the template inside the file is old (the checker still tells you, because Python apps reading that file would break). If the tools rows say `TOOLS DROPPED`, or the tool chats fail, start the server with `--jinja`.
 
@@ -123,7 +133,7 @@ The checker has no telemetry and no account. It only talks to:
 - the Hugging Face Hub, to read the model and template history you ask about (with your `HF_TOKEN` if you set one)
 - a llama-server, only at the URL you give `--server`
 
-It reads the header of local `.gguf` files, keeps downloaded templates in `~/.cache/gguf-template-check` (delete it any time), and writes a file only where you ask it to save a template.
+To find a local file's base model it may ask the Hub about the repo named in the file's metadata, or about its folder names when they look like a Hugging Face GGUF repo (for example `lmstudio-community/Qwen3-8B-GGUF`). Other folder names never leave your machine. It reads the header of local `.gguf` files, keeps downloaded templates in `~/.cache/gguf-template-check` (delete it any time), and writes a file only where you ask it to save a template.
 
 ## What I found
 
@@ -193,7 +203,7 @@ Benchmark settings: greedy decoding, fixed seed, thinking off, at most 2,048 tok
 | `.claude-plugin/` | Claude Code plugin and marketplace files |
 | `server.json` | MCP Registry metadata |
 | `gguf_template_check/hub.py` | Small Hub client with a polite gap between requests (0.2 s for a check, 0.8 s in the study scripts); the study scripts point its disk cache at `results/cache/` |
-| `gguf_template_check/render.py` | The 12 test conversations and the transformers-style renderer |
+| `gguf_template_check/render.py` | The 12 study conversations, 5 more the checker adds, and the transformers-style renderer |
 | `harness/scan.py` | The scan, plus how "out of date" is decided |
 | `harness/engine_render.py` | The llama.cpp side, through `llama-server /apply-template` |
 | `harness/build_tasks.py`, `bench.py`, `grade.py` | Benchmark tasks, runner and grader (Wilson intervals, exact McNemar tests) |

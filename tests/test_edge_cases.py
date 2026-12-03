@@ -9,7 +9,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from gguf_template_check import check, gguf, hub, local, server, server_check
 from gguf_template_check.check import CheckError, _build_result, check_model, official_template
 from gguf_template_check.gguf import read_metadata
-from gguf_template_check.render import SCENARIOS
+from gguf_template_check.render import CHECK_SCENARIOS
 
 OLD = "{% for m in messages %}{{ m.content }}{% endfor %}"
 NEW = "<s>{% for m in messages %}{{ m.content }}{% endfor %}"
@@ -74,7 +74,8 @@ def test_server_rows_where_the_official_template_fails_are_not_faults(monkeypatc
     def has_system(sc):
         return any(m["role"] == "system" for m in sc["messages"])
 
-    refs = {n: ("ERROR: TemplateError: no system role" if has_system(sc) else "p") for n, sc in SCENARIOS.items()}
+    refs = {n: ("ERROR: TemplateError: no system role" if has_system(sc) else "p")
+            for n, sc in CHECK_SCENARIOS.items()}
     monkeypatch.setattr(server_check, "_versions_with_renders", lambda base: ([{"renders": refs}], "", ""))
 
     def fake_apply(url, body):

@@ -12,7 +12,7 @@ from pathlib import Path
 
 CACHE_DIR = None
 SHA = re.compile(r"[0-9a-f]{40}")
-UA = "gguf-template-check/0.2 (https://github.com/vanshaj1999/gguf-template-check)"
+UA = "gguf-template-check/{} (https://github.com/vanshaj1999/gguf-template-check)"
 # One check makes a few dozen calls; the study scripts raise this for thousands
 MIN_GAP_S = 0.2
 _last = [0.0]
@@ -22,7 +22,9 @@ def _get(url: str) -> tuple[int, bytes, dict]:
     wait = MIN_GAP_S - (time.time() - _last[0])
     if wait > 0:
         time.sleep(wait)
-    headers = {"User-Agent": UA}
+    from . import __version__
+
+    headers = {"User-Agent": UA.format(__version__)}
     if os.environ.get("HF_TOKEN"):
         headers["Authorization"] = f"Bearer {os.environ['HF_TOKEN']}"
     req = urllib.request.Request(url, headers=headers)

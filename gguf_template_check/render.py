@@ -63,6 +63,29 @@ SCENARIOS = {
     "parallel_calls": {"messages": [QW2, CALL2, RESULT, RESULT2], "tools": [WEATHER_TOOL]},
 }
 
+NESTED_TOOL = {"type": "function", "function": {
+    "name": "book_table", "description": "Book a restaurant table.",
+    "parameters": {"type": "object", "properties": {
+        "restaurant": {"type": "string"}, "guests": {"type": "integer"},
+        "time": {"type": "object", "properties": {"date": {"type": "string"}, "hour": {"type": "integer"}},
+                 "required": ["date", "hour"]},
+        "dietary": {"type": "array", "items": {"type": "string", "enum": ["vegetarian", "vegan", "halal"]}}},
+        "required": ["restaurant", "guests", "time"]}}}
+QB = {"role": "user", "content": "Book Africola for 4 people on Friday at 7 pm."}
+A_WEATHER = {"role": "assistant", "content": "It is 24 degrees and clear in Adelaide."}
+Q_NEXT = {"role": "user", "content": "And tomorrow?"}
+
+EXTRA_SCENARIOS = {
+    "nested_tool_params": {"messages": [QB], "tools": [NESTED_TOOL]},
+    "multi_turn_tools": {"messages": [QW, CALL, RESULT, A_WEATHER, Q_NEXT], "tools": [WEATHER_TOOL]},
+    "empty_tool_result": {"messages": [QW, CALL, {**RESULT, "content": ""}], "tools": [WEATHER_TOOL]},
+    "unicode_text": {"messages": [{"role": "user", "content": "Say hello in Hindi: नमस्ते. Price: 5 €."}]},
+    "call_without_content_key": {"messages": [QW, {k: v for k, v in CALL.items() if k != "content"}, RESULT],
+                                 "tools": [WEATHER_TOOL]},
+}
+CHECK_SCENARIOS = {**SCENARIOS, **EXTRA_SCENARIOS}
+TOOL_CHATS = frozenset(n for n, sc in CHECK_SCENARIOS.items() if sc.get("tools"))
+
 _GEN_TAG = re.compile(r"{%-?\s*(end)?generation\s*-?%}")
 
 
@@ -91,14 +114,14 @@ def compile_template(src: str):
     return ENV.from_string(_GEN_TAG.sub("", src))
 
 
-def render_all(src: str, bos: str = "", eos: str = "") -> dict[str, str]:
+def render_all(src: str, bos: str = "", eos: str = "", scenarios: dict = SCENARIOS) -> dict[str, str]:
     """Return scenario -> rendered prompt, or 'ERROR: ...' when the template raises."""
     try:
         tpl = compile_template(src)
     except Exception as e:  # noqa: BLE001
-        return {name: f"PARSE_ERROR: {type(e).__name__}: {e}" for name in SCENARIOS}
+        return {name: f"PARSE_ERROR: {type(e).__name__}: {e}" for name in scenarios}
     out = {}
-    for name, sc in SCENARIOS.items():
+    for name, sc in scenarios.items():
         kwargs = {"add_generation_prompt": True, "bos_token": bos, "eos_token": eos, **sc}
         try:
             out[name] = tpl.render(**kwargs)
