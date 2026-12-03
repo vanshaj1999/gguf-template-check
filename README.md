@@ -25,10 +25,10 @@ uv run check_template.py bartowski/Qwen_Qwen3-8B-GGUF
 uv run check_template.py ~/models/Qwen3-8B-Q4_K_M.gguf --base Qwen/Qwen3-8B
 ```
 
-You can also skip the clone and run it straight from GitHub:
+You can also skip the clone and run it from PyPI:
 
 ```bash
-uvx --from git+https://github.com/vanshaj1999/gguf-template-check gguf-template-check bartowski/Qwen_Qwen3-8B-GGUF
+uvx gguf-template-check bartowski/Qwen_Qwen3-8B-GGUF
 ```
 
 This is what it says about Qwen's own Qwen3-8B GGUF, the most downloaded one:
@@ -64,7 +64,7 @@ llama-server -m model.gguf --jinja --chat-template-file chat_template.jinja
 The whole checker is also an MCP server. In Claude Code:
 
 ```bash
-claude mcp add gguf-template-check -- uvx --from git+https://github.com/vanshaj1999/gguf-template-check gguf-template-check-mcp
+claude mcp add gguf-template-check -- uvx --from gguf-template-check gguf-template-check-mcp
 ```
 
 For any other MCP client, add this to its config:
@@ -74,7 +74,7 @@ For any other MCP client, add this to its config:
   "mcpServers": {
     "gguf-template-check": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/vanshaj1999/gguf-template-check", "gguf-template-check-mcp"]
+      "args": ["--from", "gguf-template-check", "gguf-template-check-mcp"]
     }
   }
 }

@@ -14,7 +14,7 @@
   "mcpServers": {
     "gguf-template-check": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/vanshaj1999/gguf-template-check", "gguf-template-check-mcp"]
+      "args": ["--from", "gguf-template-check", "gguf-template-check-mcp"]
     }
   }
 }
