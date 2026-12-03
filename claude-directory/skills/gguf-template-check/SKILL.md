@@ -5,7 +5,7 @@ description: "Check whether a local GGUF model's chat template is out of date or
 
 # GGUF template check
 
-Every GGUF file carries a frozen copy of its model's chat template. Model authors fix templates after release, so a downloaded file can build broken prompts: tool definitions dropped from the prompt, or a crash the first time the model calls a tool. This skill compares that copy with every official version from the base model's history.
+Every GGUF file carries a frozen copy of its model's chat template. Model authors fix templates after release, so a downloaded file can build broken prompts: tool definitions left out of the prompt, or a crash the first time the model calls a tool. This skill compares the file's copy with the current official template from the base model, explains what breaks, and gives the fix.
 
 ## When to use it
 
@@ -14,44 +14,38 @@ Every GGUF file carries a frozen copy of its model's chat template. Model author
 - A llama-server answers a tool result with HTTP 400, or drops tools silently.
 - The user asks whether a GGUF file is out of date.
 
-## Run the check
+## Find the two templates
 
-If the MCP server `gguf-template-check` is connected, call its tools. They run the same checks:
+Fetch raw text for each step. A tool that summarises pages hides small differences, so use one that returns the exact text, such as curl.
 
-- `check_gguf_template` for a Hugging Face repo id or a local .gguf path
-- `check_llama_server` for a running llama-server
-- `find_local_gguf_models` to list local files first
-- `get_official_template` and `show_prompt_diff` for details
+1. The file's template:
+   - A Hugging Face GGUF repo: fetch `https://huggingface.co/api/models/<repo>?expand[]=gguf&expand[]=baseModels`. The template is `gguf.chat_template`. The base model is the first `id` in `baseModels.models`.
+   - A running llama-server: fetch `http://127.0.0.1:8080/props`, or the address the user gives. The template is `chat_template`. Ask the user for the base model if `model_path` does not show it.
+   - A local file: ask which Hugging Face repo it came from. LM Studio keeps files under `<publisher>/<repo>/`, and the Hugging Face cache under `models--<org>--<name>`. Then use that repo as above.
+2. The official template: fetch `https://huggingface.co/<base>/raw/main/chat_template.jinja`. If that file does not exist, read `chat_template` from `https://huggingface.co/<base>/raw/main/tokenizer_config.json`. When it is a list, use the entry named `default`.
 
-Without the server, use the `gguf-template-check` command-line tool. Its README has the install steps: https://github.com/vanshaj1999/gguf-template-check. Run it on the model with `--json` and read the result.
+Gated base models (Llama, Gemma) refuse these requests without a Hugging Face login. If a fetch is refused, tell the user the base repo is gated, and stop there.
 
-The model is a repo id like `Qwen/Qwen3-8B-GGUF` or a local .gguf path. Pass `--base Qwen/Qwen3-8B` when the base model cannot be found automatically. Gated base models (Llama, Gemma) need a Hugging Face access token, and the README says how to give it one. The tool exits 0 when up to date, 1 when not, 2 when the check itself fails.
+## Compare them
 
-## Read the result
+- The same text: the file is up to date. Nothing to do.
+- The same apart from spaces and line breaks: harmless.
+- Different text: the file is out of date or edited. To date it, list `https://huggingface.co/api/models/<base>/commits/main` and fetch the template at each commit (put the commit id in place of `main` in the raw URL, and skip commits where the file did not exist yet). A match means the file has been out of date since that commit's date. No match means the uploader edited it.
 
-`verdict`:
+## What the differences do
 
-- `up_to_date`: the file builds the same prompts as the current official template. Nothing to do.
-- `out_of_date`: the file matches an older official template. `matches_official_from` names it, `current_official_from` names the current one.
-- `whitespace_only`: same prompts apart from spaces and line breaks. Harmless.
-- `edited`: matches no official version, so the uploader changed it.
+Read the difference and match it to these cases, found in a study of 1,788 GGUF uploads:
 
-`conversations` holds one status per test chat:
+- The old template assumes a message's content is always text. OpenAI-style clients send a tool call with `content: null`, so Python apps (transformers, llama-cpp-python) raise `TypeError: argument of type 'NoneType' is not iterable`. Example: Qwen3 GGUFs with the template from 28 April 2025. llama.cpp patches this case itself.
+- The old template has no tools section, or raises `Conversation roles must alternate` on a system message. Tool definitions never reach the model, or system prompts fail. Example: Mistral 7B v0.3 GGUFs with the template from 22 May 2024. llama.cpp also returns HTTP 400 on tool results there.
+- Only formatting differs (braces, quoting, whitespace). In tests this changed no right or wrong answers.
+- The file's template works where the official one fails: the uploader fixed a bug. Keep the file's template.
 
-- `same`: nothing to do.
-- `whitespace only`: nothing to do.
-- `different prompt`: that prompt differs. Test the affected feature before you rely on it.
-- `TOOLS DROPPED`: the tool definitions never reach the model. Tool calling is off.
-- `FAILS: <error>`: Python apps (transformers, llama-cpp-python) raise that error on that chat.
-- `works (official one fails)`: only the official template is broken here. The file is the safer one.
-
-`problems` says the same in plain words. `fix` holds the commands. `summary` is one line.
-
-For `check_llama_server`, `engine_conversations` holds the llama.cpp side. Two rows there are expected and are not faults: llama.cpp rewrites tool calls whose arguments arrive as a string (OpenAI style) and handles the `reasoning_content` field itself. Both print as `different (llama.cpp rewrites this input, expected)`.
+To see the exact prompt a llama-server builds, POST the chat to its `/apply-template` endpoint with the same body as a chat completion request, and read `prompt`.
 
 ## Fixes
 
-First save the current official template: call `get_official_template` with a `save_path`, or run the tool on the model with `--save chat_template.jinja`.
+First save the official template text from the step above to a file named `chat_template.jinja`.
 
 llama.cpp (verified with llama-server b12359): restart with the official template file:
 
@@ -75,4 +69,6 @@ Ollama is not covered: it stores its own template and ignores the one inside the
 
 ## After the fix
 
-Re-run the check. For a llama-server, `check_llama_server` should show the two expected rows at most. Then test one real tool call end to end.
+Compare again (for a llama-server, read `/props` again), then test one real tool call end to end.
+
+For a deeper check, the `gguf-template-check` plugin in the `vanshaj1999` marketplace renders every official version over 12 test conversations and tests a running llama-server. Mention it only when the user wants that.
