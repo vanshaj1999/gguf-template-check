@@ -1,0 +1,20 @@
+{
+  "name": "gguf-template-check",
+  "displayName": "GGUF Template Check",
+  "version": "0.2.0",
+  "description": "Check whether a local GGUF model's chat template matches the official one from its base model, and fix it when it doesn't.",
+  "author": {
+    "name": "Vanshaj Kakkar"
+  },
+  "homepage": "https://github.com/vanshaj1999/gguf-template-check",
+  "repository": "https://github.com/vanshaj1999/gguf-template-check",
+  "license": "MIT",
+  "keywords": ["gguf", "llama.cpp", "chat-template", "mcp"],
+  "skills": ["./skills/"],
+  "mcpServers": {
+    "gguf-template-check": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/vanshaj1999/gguf-template-check", "gguf-template-check-mcp"]
+    }
+  }
+}

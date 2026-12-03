@@ -5,9 +5,12 @@
 """Render a tool call with null content through transformers and llama-cpp-python, old vs fixed Qwen3-8B template."""
 
 import importlib.metadata as md
+import sys
 from pathlib import Path
 
-from render import SCENARIOS
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from gguf_template_check.render import SCENARIOS
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = {"old (2025-04-28)": ROOT / "results/official/Qwen__Qwen3-8B/v0_2025-04-28.jinja",

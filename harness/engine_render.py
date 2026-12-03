@@ -8,35 +8,23 @@ import csv
 import hashlib
 import json
 import subprocess
+import sys
 import time
+import urllib.error
 import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
-from render import SCENARIOS, render_all
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from gguf_template_check.render import SCENARIOS, render_all
+from gguf_template_check.server_check import to_openai
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL = ROOT / "models" / "Qwen3-0.6B-Q8_0.gguf"
 TPL_DIR = ROOT / "results" / "templates"
 PORT = 8091
 TINY_BOS, TINY_EOS = "<|endoftext|>", "<|im_end|>"
-
-
-def to_openai(sc: dict) -> dict:
-    msgs = []
-    for m in sc["messages"]:
-        m = dict(m)
-        if "tool_calls" in m:
-            m["tool_calls"] = [{**c, "function": {**c["function"], "arguments": (
-                c["function"]["arguments"] if isinstance(c["function"]["arguments"], str)
-                else json.dumps(c["function"]["arguments"]))}} for c in m["tool_calls"]]
-        msgs.append(m)
-    body = {"messages": msgs}
-    if "tools" in sc:
-        body["tools"] = sc["tools"]
-    if "enable_thinking" in sc:
-        body["chat_template_kwargs"] = {"enable_thinking": sc["enable_thinking"]}
-    return body
 
 
 def _post(path: str, body: dict) -> tuple[int, dict]:

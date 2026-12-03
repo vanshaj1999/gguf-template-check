@@ -1,10 +1,20 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["jinja2>=3.1"]
+# ///
 """SHA-256 of the Q4_K_M file in the ten most downloaded clean Qwen3-8B repacks, from Hub LFS metadata."""
 
 import csv
 import json
+import sys
 from pathlib import Path
 
-import hub
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from gguf_template_check import hub
+
+hub.CACHE_DIR = Path(__file__).resolve().parent.parent / "results" / "cache"
+hub.MIN_GAP_S = 0.8
 
 ROOT = Path(__file__).resolve().parent.parent
 

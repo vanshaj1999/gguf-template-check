@@ -1,8 +1,12 @@
 # gguf-template-check
 
+[![Tests](https://github.com/vanshaj1999/gguf-template-check/actions/workflows/tests.yml/badge.svg)](https://github.com/vanshaj1999/gguf-template-check/actions/workflows/tests.yml)
+
 Is the GGUF model you downloaded still using its official chat template? This checks it in one command.
 
 Every GGUF file carries its own copy of the model's chat template, frozen on the day the file was made. Model authors keep fixing their templates after release, and the copies on Hugging Face don't update. I looked at 1,788 GGUF uploads of six popular models, and for four of them most downloads get a template that differs from the official one today. Sometimes that's harmless. Sometimes it crashes your app the first time the model calls a tool, or quietly drops the tools from the prompt.
+
+<!-- mcp-name: io.github.vanshaj1999/gguf-template-check -->
 
 The full write-up is on Medium: [Your AI Model Isn't Broken. The File You Downloaded Is Out of Date.](https://medium.com/@vanshaj.kakkar/your-ai-model-isnt-broken-the-file-you-downloaded-is-out-of-date-bfc36a6a3ea9)
 
@@ -19,6 +23,12 @@ uv run check_template.py bartowski/Qwen_Qwen3-8B-GGUF
 
 # or a file you already have
 uv run check_template.py ~/models/Qwen3-8B-Q4_K_M.gguf --base Qwen/Qwen3-8B
+```
+
+You can also skip the clone and run it straight from GitHub:
+
+```bash
+uvx --from git+https://github.com/vanshaj1999/gguf-template-check gguf-template-check bartowski/Qwen_Qwen3-8B-GGUF
 ```
 
 This is what it says about Qwen's own Qwen3-8B GGUF, the most downloaded one:
@@ -47,12 +57,64 @@ If it's out of date, `--save chat_template.jinja` writes the current official te
 llama-server -m model.gguf --jinja --chat-template-file chat_template.jinja
 ```
 
+`--json` prints the whole result as JSON, for scripts and agents. `--list-local` lists the GGUF files in your LM Studio, llama.cpp and Hugging Face cache folders, or in a folder you name (`--list-local ~/models`).
+
+### Use it from your AI agent
+
+The whole checker is also an MCP server. In Claude Code:
+
+```bash
+claude mcp add gguf-template-check -- uvx --from git+https://github.com/vanshaj1999/gguf-template-check gguf-template-check-mcp
+```
+
+For any other MCP client, add this to its config:
+
+```json
+{
+  "mcpServers": {
+    "gguf-template-check": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/vanshaj1999/gguf-template-check", "gguf-template-check-mcp"]
+    }
+  }
+}
+```
+
+It exposes five tools: `check_gguf_template`, `check_llama_server`, `find_local_gguf_models`, `get_official_template` and `show_prompt_diff`.
+
+Or grab just the skill (it tells the agent when to run the check and how to fix what it finds):
+
+```bash
+npx skills add vanshaj1999/gguf-template-check
+```
+
+Or install the Claude Code plugin, which bundles the MCP server and the skill:
+
+```bash
+claude plugin marketplace add vanshaj1999/gguf-template-check
+claude plugin install gguf-template-check@vanshaj1999
+```
+
+### Check a running llama-server
+
+If you already run llama-server, point the checker at it:
+
+```bash
+uv run check_template.py --server http://127.0.0.1:8080
+# needs the base model only when it can't be detected:
+uv run check_template.py --server http://127.0.0.1:8080 --base Qwen/Qwen3-0.6B
+```
+
+It reads the server's template from `/props`, checks that text the same way as above, then POSTs all 12 test conversations to `/apply-template` and compares the prompts the server really builds.
+
+Two rows usually come back different on purpose: llama.cpp rewrites tool calls whose arguments arrive as a string (what OpenAI-style clients send) and handles the `reasoning_content` field itself. Those print as `different (llama.cpp rewrites this input, expected)` and are not a problem. When every row matches, the server needs no fix, even if the template inside the file is old (the checker still tells you, because Python apps reading that file would break). If the tools rows say `TOOLS DROPPED`, or the tool chats fail, start the server with `--jinja`.
+
 A few things to know:
 
-- It renders templates with Python Jinja, the same way `transformers` and `llama-cpp-python` do. llama.cpp has its own template engine and papers over some gaps, so a template that fails here can still work there. Its `/apply-template` endpoint shows you the exact prompt it builds.
-- I haven't tested Ollama or LM Studio. They handle templates their own way.
+- It renders templates with Python Jinja, the same way `transformers` and `llama-cpp-python` do. llama.cpp has its own template engine and papers over some gaps, so a template that fails here can still work there. Its `/apply-template` endpoint shows you the exact prompt it builds, and `--server` does that comparison for you.
+- I still haven't tested how LM Studio applies templates at runtime. `--list-local` finds its files and the check works on them, and if one is out of date you can paste the official template into that model's Prompt Template setting. Ollama isn't covered at all: it stores its own template and ignores the one inside the GGUF.
 - Gated base models (Llama, Gemma) need a Hugging Face token in `HF_TOKEN`.
-- It exits with 1 when the template isn't up to date, so you can drop it into a script.
+- It exits with 1 when the template isn't up to date, so you can drop it into a script. Exit 2 means the check itself failed (bad repo id, missing file, unreachable server).
 
 ## What I found
 
@@ -67,14 +129,14 @@ Share of the last 30 days' downloads (23 Nov 2026, clean repacks only) whose tem
 | Phi-4-mini-instruct | 0% | 0% | |
 | Qwen3.8-27B | 0% | 0% | |
 
-![Share of GGUF downloads that build the official prompt, by engine](img/fig1_engines.png)
+![Share of GGUF downloads that build the official prompt, by engine](https://raw.githubusercontent.com/vanshaj1999/gguf-template-check/main/img/fig1_engines.png)
 
 Then I ran the files on an RTX 5090 to see what the differences actually do:
 
 - **Same file, different template.** With the template inside it, lmstudio-community's Mistral 7B file didn't make a single tool call in 60 function-calling tasks, and over its 100 tasks it scored 12%. With the current official template swapped in, the same file called a tool in all 60, got 55 right, and scored 87%. The Qwen2.5 and gpt-oss template differences changed the wording of the replies but not a single right or wrong answer.
 - **Same label, different uploaders.** Eight Qwen3-8B Q4_K_M files from different uploaders scored between 91.0% and 92.3% over 300 tasks, against 92.7% for Qwen's Q8_0. None of those gaps is statistically significant. Who made the file barely matters. Which template it carries can matter a lot.
 
-![Same file, different template](img/fig4_testc_templates.png)
+![Same file, different template](https://raw.githubusercontent.com/vanshaj1999/gguf-template-check/main/img/fig4_testc_templates.png)
 
 The short version: a difference in formatting (whitespace, braces, quoting) didn't change anything I measured. A difference in capability (a template that predates tool calling) switched the feature off completely.
 
@@ -93,11 +155,11 @@ uv run harness/engine_render.py
 python3 harness/analyse_engine.py --diffs
 
 # check the Hub API against real file headers (20 uploads, range requests only)
-python3 harness/gguf_header.py
+uv run harness/gguf_header.py
 
 # the Qwen3-8B crash in the real libraries, and the ten file fingerprints
 uv run harness/check_libraries.py
-python3 harness/file_hashes.py
+uv run harness/file_hashes.py
 
 # the benchmarks: start llama-server --jinja on a GPU machine first
 uv run harness/build_tasks.py
@@ -115,15 +177,20 @@ Benchmark settings: greedy decoding, fixed seed, thinking off, at most 2,048 tok
 
 | Path | What it is |
 |---|---|
-| `check_template.py` | The checker |
-| `harness/hub.py` | Small Hub client, about one request a second, cached in `results/cache/` |
-| `harness/render.py` | The 12 test conversations and the transformers-style renderer |
+| `check_template.py` | The one-command checker (a small `uv` script that runs the package) |
+| `gguf_template_check/` | The installable package: CLI, core checks, local model discovery, llama-server check, MCP server |
+| `pyproject.toml` | `pip install`-able package: `gguf-template-check` and `gguf-template-check-mcp` entry points |
+| `skills/gguf-template-check/` | Agent skill: when to run the check and the fixes that work |
+| `.claude-plugin/` | Claude Code plugin and marketplace files |
+| `server.json` | MCP Registry metadata |
+| `gguf_template_check/hub.py` | Small Hub client with a polite gap between requests (0.2 s for a check, 0.8 s in the study scripts); the study scripts point its disk cache at `results/cache/` |
+| `gguf_template_check/render.py` | The 12 test conversations and the transformers-style renderer |
 | `harness/scan.py` | The scan, plus how "out of date" is decided |
 | `harness/engine_render.py` | The llama.cpp side, through `llama-server /apply-template` |
 | `harness/build_tasks.py`, `bench.py`, `grade.py` | Benchmark tasks, runner and grader (Wilson intervals, exact McNemar tests) |
 | `harness/check_libraries.py` | The null-content crash, reproduced in transformers and llama-cpp-python |
 | `harness/file_hashes.py` | SHA-256 of the ten most downloaded Qwen3-8B Q4_K_M files, from Hub metadata |
-| `tests/` | Offline tests for the checker: `uv run --with pytest --with jinja2 pytest -q` |
+| `tests/` | Offline tests for the package: `uv run --group dev pytest -q` (add `--network` for the live Hub ones) |
 | `results/` | Scan results, every template I found, rendered prompts and all benchmark replies |
 | `img/` | Charts |
 

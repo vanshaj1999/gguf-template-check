@@ -1,17 +1,20 @@
-"""Small, polite Hugging Face Hub client with an on-disk cache."""
+"""Small, polite Hugging Face Hub client. The disk cache is opt-in: set CACHE_DIR first."""
 
 import hashlib
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-CACHE = Path(__file__).resolve().parent.parent / "results" / "cache"
-UA = "hf-template-scan/0.1 (research script)"
-MIN_GAP_S = 0.8
+CACHE_DIR = None
+SHA = re.compile(r"[0-9a-f]{40}")
+UA = "gguf-template-check/0.2 (https://github.com/vanshaj1999/gguf-template-check)"
+# One check makes a few dozen calls; the study scripts raise this for thousands
+MIN_GAP_S = 0.2
 _last = [0.0]
 
 
@@ -38,20 +41,28 @@ def _get(url: str) -> tuple[int, bytes, dict]:
     raise RuntimeError(f"gave up on {url}")
 
 
-def fetch(url: str, cache: bool = True) -> tuple[int, bytes, dict]:
-    if not cache:
-        status, body, headers = _get(url)
-        return status, body, {k: v for k, v in headers.items() if k.lower() == "link"}
-    CACHE.mkdir(parents=True, exist_ok=True)
-    key = CACHE / hashlib.sha256(url.encode()).hexdigest()
+def _links(headers: dict) -> dict:
+    return {k: v for k, v in headers.items() if k.lower() == "link"}
+
+
+def _cached(url: str) -> tuple[int, bytes, dict]:
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    key = CACHE_DIR / hashlib.sha256(url.encode()).hexdigest()
     if key.exists():
         meta = json.loads(key.with_suffix(".json").read_text())
         return meta["status"], key.read_bytes(), meta["headers"]
     status, body, headers = _get(url)
     key.write_bytes(body)
-    keep = {k: v for k, v in headers.items() if k.lower() == "link"}
+    keep = _links(headers)
     key.with_suffix(".json").write_text(json.dumps({"url": url, "status": status, "headers": keep}))
     return status, body, keep
+
+
+def fetch(url: str, cache: bool = True) -> tuple[int, bytes, dict]:
+    if cache and CACHE_DIR is not None:
+        return _cached(url)
+    status, body, headers = _get(url)
+    return status, body, _links(headers)
 
 
 def fetch_json(url: str, cache: bool = True):
@@ -91,6 +102,41 @@ def commits(repo: str, cache: bool = True) -> list[dict]:
     return out
 
 
+def user_cache() -> Path:
+    if os.environ.get("GGUF_TEMPLATE_CHECK_CACHE"):
+        return Path(os.environ["GGUF_TEMPLATE_CHECK_CACHE"])
+    root = os.environ.get("XDG_CACHE_HOME") or (os.environ.get("LOCALAPPDATA") if os.name == "nt" else None)
+    return Path(root or Path.home() / ".cache") / "gguf-template-check"
+
+
+def _pinned_raw(url: str) -> str | None:
+    # A file at a commit sha never changes, so it is safe to keep it across runs
+    key = user_cache() / hashlib.sha256(url.encode()).hexdigest()
+    missing = key.with_suffix(".missing")
+    try:
+        if key.exists():
+            return key.read_text(encoding="utf-8")
+        if missing.exists():
+            return None
+    except OSError:
+        pass
+    status, body, _ = _get(url)
+    text = body.decode("utf-8", "replace") if status == 200 else None
+    if status in (200, 404):
+        try:
+            key.parent.mkdir(parents=True, exist_ok=True)
+            if text is None:
+                missing.touch()
+            else:
+                key.write_text(text, encoding="utf-8")
+        except OSError:
+            pass
+    return text
+
+
 def raw_file(repo: str, rev: str, path: str, cache: bool = True) -> str | None:
-    status, body, _ = fetch(f"https://huggingface.co/{repo}/raw/{rev}/{path}", cache)
+    url = f"https://huggingface.co/{repo}/raw/{rev}/{path}"
+    if CACHE_DIR is None and SHA.fullmatch(rev):
+        return _pinned_raw(url)
+    status, body, _ = fetch(url, cache)
     return body.decode("utf-8", "replace") if status == 200 else None
