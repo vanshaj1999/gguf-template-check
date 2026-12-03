@@ -1,6 +1,6 @@
 ---
 name: gguf-template-check
-description: Check whether a local GGUF model's chat template is out of date or broken, and fix it. Use when tool calls fail, get ignored, or never happen with a local model; when llama.cpp, LM Studio, llama-cpp-python or transformers raises a chat template or Jinja error (for example TypeError: argument of type 'NoneType' is not iterable); when a llama-server answers a tool result with HTTP 400; or when the user asks whether their GGUF file is out of date.
+description: "Check whether a local GGUF model's chat template is out of date or broken, and fix it. Use when tool calls fail, get ignored, or never happen with a local model; when llama.cpp, LM Studio, llama-cpp-python or transformers raises a chat template or Jinja error (for example TypeError: argument of type 'NoneType' is not iterable); when a llama-server answers a tool result with HTTP 400; or when the user asks whether their GGUF file is out of date."
 ---
 
 # GGUF template check

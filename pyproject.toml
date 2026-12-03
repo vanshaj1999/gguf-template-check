@@ -29,7 +29,7 @@ gguf-template-check = "gguf_template_check.cli:main"
 gguf-template-check-mcp = "gguf_template_check.server:main"
 
 [dependency-groups]
-dev = ["pytest"]
+dev = ["pytest", "pyyaml"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["gguf_template_check"]
