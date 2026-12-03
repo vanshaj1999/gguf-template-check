@@ -1,54 +1,25 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["jinja2>=3.1"]
+# ///
 """Spot check: read tokenizer.chat_template from real GGUF headers (range requests only)."""
 
 import csv
 import json
 import random
-import struct
+import sys
 import urllib.request
 from pathlib import Path
 
-import hub
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from gguf_template_check import hub
+from gguf_template_check.gguf import NeedMore, Reader
+
+hub.CACHE_DIR = Path(__file__).resolve().parent.parent / "results" / "cache"
+hub.MIN_GAP_S = 0.8
 
 ROOT = Path(__file__).resolve().parent.parent
-SCALARS = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i", 6: "<f", 7: "<?", 10: "<Q", 11: "<q",
-           12: "<d"}
-
-
-class NeedMore(Exception):
-    pass
-
-
-class Reader:
-    def __init__(self, buf: bytes):
-        self.b, self.i = buf, 0
-
-    def take(self, n: int) -> bytes:
-        if self.i + n > len(self.b):
-            raise NeedMore
-        out = self.b[self.i:self.i + n]
-        self.i += n
-        return out
-
-    def num(self, fmt: str):
-        return struct.unpack(fmt, self.take(struct.calcsize(fmt)))[0]
-
-    def string(self) -> str:
-        return self.take(self.num("<Q")).decode("utf-8", "replace")
-
-    def value(self, t: int):
-        if t in SCALARS:
-            return self.num(SCALARS[t])
-        if t == 8:
-            return self.string()
-        if t == 9:
-            et, n = self.num("<I"), self.num("<Q")
-            if et in SCALARS:
-                self.take(struct.calcsize(SCALARS[et]) * n)
-            else:
-                for _ in range(n):
-                    self.value(et)
-            return None
-        raise ValueError(f"unknown gguf type {t}")
 
 
 def chat_template(repo: str, path: str) -> str | None:

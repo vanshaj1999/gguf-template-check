@@ -10,7 +10,9 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from render import render_all
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from gguf_template_check.render import render_all
 
 ROOT = Path(__file__).resolve().parent.parent
 

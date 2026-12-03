@@ -6,13 +6,18 @@
 
 import csv
 import hashlib
-import json
 import re
 import sys
 from pathlib import Path
 
-import hub
-from render import SCENARIOS, render_all, squash
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from gguf_template_check import hub
+from gguf_template_check.render import SCENARIOS, render_all
+from gguf_template_check.templates import classify, official_versions
+
+hub.CACHE_DIR = Path(__file__).resolve().parent.parent / "results" / "cache"
+hub.MIN_GAP_S = 0.8
 
 FAMILIES = [
     "Qwen/Qwen3-8B",
@@ -39,55 +44,6 @@ def pure_repack(repo: str, base: str) -> bool:
         name = name.replace(variant.replace("-", "_"), " ").replace(variant.replace(".", "_"), " ")
     tokens = [t.strip("_.") for t in re.split(r"[-\s]+", name) if t.strip("_.")]
     return all(QUANT_WORDS.fullmatch(t) for t in tokens)
-
-
-def _token(v):
-    return v.get("content", "") if isinstance(v, dict) else (v or "")
-
-
-def _template_from(tok_cfg: str | None, jinja_file: str | None) -> str | None:
-    if jinja_file:
-        return jinja_file
-    if not tok_cfg:
-        return None
-    ct = json.loads(tok_cfg).get("chat_template")
-    if isinstance(ct, list):
-        named = {t.get("name"): t.get("template") for t in ct}
-        return named.get("default") or next(iter(named.values()), None)
-    return ct
-
-
-def official_versions(base: str, cache: bool = True) -> tuple[list[dict], str, str]:
-    """All distinct official templates in the base repo history, oldest first."""
-    history = sorted(hub.commits(base, cache), key=lambda c: c["date"])
-    versions, seen = [], set()
-    for c in history:
-        tpl = _template_from(hub.raw_file(base, c["id"], "tokenizer_config.json"),
-                             hub.raw_file(base, c["id"], "chat_template.jinja"))
-        if tpl and tpl not in seen:
-            seen.add(tpl)
-            versions.append({"sha": c["id"], "date": c["date"][:10], "template": tpl})
-    cfg = json.loads(hub.raw_file(base, "main", "tokenizer_config.json", cache) or "{}")
-    return versions, _token(cfg.get("bos_token")), _token(cfg.get("eos_token"))
-
-
-def _norm(r: dict) -> dict:
-    return {s: "ERROR" if v.startswith(("ERROR", "PARSE_ERROR")) else v for s, v in r.items()}
-
-
-def classify(up_renders: dict, current: dict, older: list[dict]) -> tuple[str, list[str], list[str]]:
-    up_renders, current = _norm(up_renders), _norm(current)
-    older = [{**v, "renders": _norm(v["renders"])} for v in older]
-    diff = [s for s in SCENARIOS if up_renders[s] != current[s]]
-    if not diff:
-        return "same", [], []
-    for v in older:
-        if all(up_renders[s] == v["renders"][s] for s in SCENARIOS):
-            return f"stale:{v['date']}", diff, []
-    ws_only = [s for s in diff if squash(up_renders[s]) == squash(current[s])]
-    if len(ws_only) == len(diff):
-        return "whitespace", diff, ws_only
-    return "differs", diff, ws_only
 
 
 def scan_family(base: str, writer) -> None:

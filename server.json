@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.vanshaj1999/gguf-template-check",
+  "title": "GGUF Template Check",
+  "description": "Check a GGUF model's chat template against the official one from its base model.",
+  "repository": {
+    "url": "https://github.com/vanshaj1999/gguf-template-check",
+    "source": "github"
+  },
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "gguf-template-check",
+      "version": "0.2.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
