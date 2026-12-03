@@ -13,9 +13,14 @@
     "gguf",
     "llama.cpp",
     "chat-template",
-    "mcp"
+    "local-llm",
+    "tool-calling"
   ],
   "skills": [
     "./skills/"
-  ]
+  ],
+  "documentationUrl": "https://github.com/vanshaj1999/gguf-template-check#readme",
+  "supportUrl": "https://github.com/vanshaj1999/gguf-template-check/issues",
+  "privacyPolicyUrl": "https://github.com/vanshaj1999/gguf-template-check#privacy",
+  "termsOfServiceUrl": "https://github.com/vanshaj1999/gguf-template-check/blob/main/LICENSE"
 }
