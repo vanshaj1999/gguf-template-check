@@ -1,7 +1,7 @@
 {
   "name": "gguf-template-check",
   "displayName": "GGUF Template Check",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Check whether a local GGUF model's chat template matches the official one from its base model, and fix it when it doesn't.",
   "author": {
     "name": "Vanshaj Kakkar"

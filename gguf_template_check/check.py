@@ -1,6 +1,7 @@
 """Core checks: a GGUF template against every official version of its base model."""
 
 import difflib
+import os
 import shlex
 import time
 import urllib.parse
@@ -9,9 +10,9 @@ from pathlib import Path
 from . import local
 from .diagnose import diagnose
 from .gguf import local_template, read_metadata
-from .hub import fetch_json
+from .hub import fetch_json, repo_info
 from .render import CHECK_SCENARIOS, TOOL_CHATS, render_all, squash
-from .templates import classify, official_versions
+from .templates import PY_ENCODER, classify, official_versions
 
 LABELS = {
     "plain": "plain question",
@@ -86,10 +87,35 @@ def _official(base: str) -> tuple[list[dict], str, str]:
     return versions, bos, eos
 
 
+def no_template_reason(base: str) -> str:
+    """Why no official template could be read, and what to do about it."""
+    try:
+        status, info = repo_info(base)
+    except RuntimeError as e:
+        return f"The Hugging Face Hub did not answer ({e}). Try again in a few minutes."
+    token = bool(os.environ.get("HF_TOKEN"))
+    page = f"https://huggingface.co/{base}"
+    if status != 200:
+        return f"Could not find {base} on Hugging Face. Check the id" + ("." if token else
+                                                                         ", or set HF_TOKEN for a private repo.")
+    if info.get("gated"):
+        if token:
+            return f"{base} is gated and your HF_TOKEN can't read its files. Accept its terms at {page} " \
+                   "with the same account."
+        return f"{base} is gated. Accept its terms at {page}, then set HF_TOKEN."
+    files = [f["rfilename"] for f in info.get("siblings") or []]
+    reason = f"{base} has no Jinja chat template (no chat_template in tokenizer_config.json and no " \
+             "chat_template.jinja)."
+    code = sorted(f for f in files if PY_ENCODER.search(f))
+    if code:
+        reason += f" Its chat format is Python code ({code[0]}), which GGUF apps can't run."
+    return reason + " If it is a pretrained base model, pass its chat (instruct) model with --base."
+
+
 def _versions_with_renders(base: str) -> tuple[list[dict], str, str]:
     versions, base_bos, base_eos = _official(base)
     if not versions:
-        raise CheckError(f"Could not read a chat template from {base} (gated repos need HF_TOKEN).")
+        raise CheckError(no_template_reason(base))
     for v in versions:
         if "renders" not in v:
             v["renders"] = render_all(v["template"], base_bos, base_eos, CHECK_SCENARIOS)
@@ -183,6 +209,8 @@ def _build_result(model: str, base: str, template: str, bos: str, eos: str,
     return {"model": model, "base_model": base, "base_from": base_from, "verdict": verdict,
             "matches_official_from": matches, "current_official_from": current["date"],
             "official_versions": len(versions),
+            "official_template_path": current.get("path", "chat_template.jinja"),
+            "official_note": current.get("note", ""),
             "conversations": [{"name": s, "label": LABELS[s], "status": rows[s]} for s in CHECK_SCENARIOS],
             "problems": problems, "causes": diagnose(rows), "fix": fix, "summary": summary}
 
@@ -208,6 +236,7 @@ def official_template(base: str, save_path: str | None = None, overwrite: bool =
             raise CheckError(f"Could not write {save_path}: {e.strerror or e}") from None
         saved_to = str(target)
     return {"base_model": base, "date": current["date"], "template": current["template"],
+            "path": current.get("path", "chat_template.jinja"), "note": current.get("note", ""),
             "saved_to": saved_to}
 
 

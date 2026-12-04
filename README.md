@@ -123,7 +123,8 @@ A few things to know:
 
 - It renders templates with Python Jinja, the same way `transformers` and `llama-cpp-python` do. llama.cpp has its own template engine and papers over some gaps, so a template that fails here can still work there. Its `/apply-template` endpoint shows you the exact prompt it builds, and `--server` does that comparison for you.
 - I still haven't tested how LM Studio applies templates at runtime. `--list-local` finds its files and the check works on them, and if one is out of date you can paste the official template into that model's Prompt Template setting. Ollama isn't covered at all: it stores its own template and ignores the one inside the GGUF.
-- Gated base models (Llama, Gemma) need a Hugging Face token in `HF_TOKEN`.
+- Gated base models (Llama, Gemma) need a Hugging Face token in `HF_TOKEN`, and you need to accept the model's terms on its page first.
+- Some models keep their Jinja template outside the repo root. Qwen 4's main chat format is Python code (`encoding_qwen4.py`), and Qwen ships a Jinja copy in `tokenizer-compat/` for apps like llama.cpp. The checker finds that copy, compares against it, and says so in a `Note` line. When a base model has no Jinja template at all, the error says why: gated, not found, or a pretrained model with no chat format (pass its chat model with `--base`).
 - It exits with 1 when the template isn't up to date, so you can drop it into a script. Exit 2 means the check itself failed (bad repo id, missing file, unreachable server).
 
 ## Privacy

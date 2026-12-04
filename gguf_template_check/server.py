@@ -53,7 +53,8 @@ def check_gguf_template(model: str, base_model: str | None = None) -> dict[str, 
     model is a Hugging Face repo id (user/name) or a local .gguf file path. Returns a
     verdict (up_to_date, out_of_date, whitespace_only, edited), the official date it
     matches, one status per test conversation, plain problems, fix commands and a
-    one-line summary. To apply a fix, call get_official_template with save_path, then
+    one-line summary. official_note explains an official template kept outside the repo
+    root, such as Qwen 4's Jinja copy of its Python chat format. To apply a fix, call get_official_template with save_path, then
     start llama-server with --jinja --chat-template-file <that file>.
     """
     return _guard(lambda: check_model(model, base_model))
@@ -62,7 +63,7 @@ def check_gguf_template(model: str, base_model: str | None = None) -> dict[str, 
 @server.tool(name="get_official_template", annotations=_WRITES_FILE)
 def get_official_template(base_model: str, save_path: str | None = None,
                           overwrite: bool = False) -> dict[str, Any]:
-    """The current official chat template of a base model, with its date.
+    """The current official chat template of a base model, with its date and repo path.
 
     save_path writes the template to that file and reports saved_to. An existing file is
     kept unless overwrite is true.

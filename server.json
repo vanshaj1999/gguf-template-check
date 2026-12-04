@@ -7,12 +7,12 @@
     "url": "https://github.com/vanshaj1999/gguf-template-check",
     "source": "github"
   },
-  "version": "0.3.0",
+  "version": "0.4.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "gguf-template-check",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "transport": {
         "type": "stdio"
       }

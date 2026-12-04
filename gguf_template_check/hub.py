@@ -74,6 +74,12 @@ def fetch_json(url: str, cache: bool = True):
     return json.loads(body), headers
 
 
+def repo_info(repo: str) -> tuple[int, dict]:
+    """HTTP status and model info (file list, gated flag) for one repo. Never cached."""
+    status, body, _ = fetch(f"https://huggingface.co/api/models/{repo}", cache=False)
+    return status, (json.loads(body) if status == 200 and body else {})
+
+
 def list_quantized_gguf(base: str) -> list[dict]:
     q = urllib.parse.urlencode(
         [("filter", f"base_model:quantized:{base}"), ("filter", "gguf"), ("limit", "1000"),

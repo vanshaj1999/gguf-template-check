@@ -98,10 +98,15 @@ def _base_line(res) -> str:
     return f"Base      {res['base_model']}{note}"
 
 
+def _note_lines(note: str) -> str:
+    return textwrap.fill(note, 100, initial_indent="Note      ", subsequent_indent=" " * 10) + "\n" if note else ""
+
+
 def _print_check(res):
     print(f"Checking  {res['model']}\n{_base_line(res)}")
     print(f"Official  {res['official_versions']} template version(s), "
-          f"the current one from {res['current_official_from']}\n")
+          f"the current one from {res['current_official_from']}")
+    print(_note_lines(res.get("official_note", "")))
     _print_verdict(res)
     print(f"\n{'Test conversation':36} This file vs current official")
     for row in res["conversations"]:
@@ -115,7 +120,8 @@ def _print_server(res):
     print(_base_line(res))
     print(f"Build     {res['server']['build']}")
     print(f"Official  {res['official_versions']} template version(s), "
-          f"the current one from {res['current_official_from']}\n")
+          f"the current one from {res['current_official_from']}")
+    print(_note_lines(res.get("official_note", "")))
     print(f"Server    {'OK' if res['server_ok'] else 'PROBLEM'}. {res['server_summary']}")
     _print_verdict(res, "Template")
     print(f"\n{'Engine conversation':36} llama-server vs current official")
